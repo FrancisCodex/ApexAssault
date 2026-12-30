@@ -93,6 +93,22 @@ npm run build      # production build
 npm run typecheck  # TypeScript check
 ```
 
+## Editing the planes in Blender
+
+Open `assets/aircraft/aircraft.blend` in Blender to edit the nine fixed-wing aircraft. The file lays them out separately for editing. The game loads the bundled `assets/aircraft/aircraft.glb`.
+
+To regenerate both files from the aircraft generator, run this from the project root with Blender 5.3:
+
+```sh
+blender --background --python assets/aircraft/build_aircraft.py
+```
+
+After saving manual edits in Blender, export the game asset with the command below. The export batches the parts and centers each aircraft while keeping the saved editing layout.
+
+```sh
+blender --background assets/aircraft/aircraft.blend --python assets/aircraft/build_aircraft.py -- --export-only
+```
+
 ## Project structure
 
 ```
@@ -107,7 +123,8 @@ game/
   systems/             bullets, missiles, flares, particles, effects
   world/               terrain, water, sky, clouds, map layout
   missions/            Attack and Defense missions
-  models/              procedural aircraft, buildings and cockpit geometry
+  models/              aircraft loading, helicopter, buildings and cockpit geometry
+assets/aircraft/       editable Blender project, generator and bundled game models
 components/            React menus and mission overlay
 ```
 

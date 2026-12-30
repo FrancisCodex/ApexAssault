@@ -1,6 +1,7 @@
 import React, { useEffect, useRef } from 'react';
 import { Engine } from '../game/Engine';
 import { setEngine } from '../game/engineRef';
+import { loadAircraftModels } from '../game/models/AircraftModels';
 import { useGameStore } from '../store';
 
 /** Hosts the WebGL canvas plus the 2D HUD canvas and owns the Engine lifetime. */
@@ -11,11 +12,24 @@ export const GameCanvas = () => {
   const engineRef = useRef<Engine | null>(null);
 
   useEffect(() => {
-    if (!glRef.current || !hudRef.current) return;
+    const canvas = glRef.current;
+    const hud = hudRef.current;
+    if (!canvas || !hud) return;
+    let disposed = false;
     // Let the loading screen paint before the (synchronous) terrain build.
-    const id = window.setTimeout(() => {
+    const id = window.setTimeout(async () => {
       try {
-        const engine = new Engine(glRef.current!, hudRef.current!, useGameStore.getState().settings);
+        await loadAircraftModels();
+      } catch (err) {
+        if (!disposed) {
+          console.error(err);
+          alert('Aircraft models could not be loaded. Reload the game to try again.');
+        }
+        return;
+      }
+      if (disposed) return;
+      try {
+        const engine = new Engine(canvas, hud, useGameStore.getState().settings);
         engineRef.current = engine;
         setEngine(engine);
         useGameStore.getState().setScreen('MENU');
@@ -25,6 +39,7 @@ export const GameCanvas = () => {
       }
     }, 60);
     return () => {
+      disposed = true;
       window.clearTimeout(id);
       engineRef.current?.dispose();
       engineRef.current = null;
