@@ -3,7 +3,8 @@ import type { GameContext, Combatant } from './core/context';
 import type { PlayerController } from './PlayerController';
 import type { CameraMode } from './data/types';
 import type { HudStat } from './missions/Mission';
-import type { Missile } from './systems/Missiles';
+import type { Aircraft } from './entities/Aircraft';
+import { estimateTimeToImpact, inTimedFlareWindow, type Missile } from './systems/Missiles';
 import type { GroundTarget } from './entities/GroundTarget';
 import { GROUND_LABEL } from './entities/GroundTarget';
 import { clamp, DEG, headingOf, formatTime } from './core/utils';
@@ -176,17 +177,22 @@ export class HUD {
     this.drawRadar(c, game, pc);
     this.drawWeapons(c, pc, game.time);
     this.drawStats(c, stats, score);
-    this.drawMissileThreats(c, ac.position, cam, incoming, missileMarkers);
+    const flareNow = this.drawMissileThreats(c, ac, cam, incoming, missileMarkers, game.tuning.timedFlareWindow);
 
     // --- Warnings ---
     let wy = cy - this.h * 0.24;
-    const warn = (text: string, color: string, big = false) => {
+    const warn = (text: string, color: string, big = false, background?: string) => {
       c.font = big ? '700 26px "Rajdhani", system-ui, sans-serif' : '700 18px "Rajdhani", system-ui, sans-serif';
       c.textAlign = 'center';
       const tw = c.measureText(text).width + 24;
+      const top = wy - (big ? 22 : 17), height = big ? 32 : 25;
+      if (background) {
+        c.fillStyle = background;
+        c.fillRect(cx - tw / 2, top, tw, height);
+      }
       c.strokeStyle = color;
       c.lineWidth = 2;
-      c.strokeRect(cx - tw / 2, wy - (big ? 22 : 17), tw, big ? 32 : 25);
+      c.strokeRect(cx - tw / 2, top, tw, height);
       c.fillStyle = color;
       c.fillText(text, cx, wy);
       wy += big ? 40 : 32;
@@ -194,6 +200,7 @@ export class HUD {
     if (missileWarn && blinkOn) warn('MISSILE ALERT', RED, true);
     else if (this.lockWarn && blinkOn) warn('WARNING', RED, true);
     else if (missileWarn || this.lockWarn) wy += 40;
+    if (flareNow) warn('FLARE NOW', ORANGE, true, '#231a12');
     if (ac.stalled && blinkOn) warn('STALL', RED);
     const pullUp = this.pullUp(ac, game);
     if (pullUp && blinkOn) warn('PULL UP', RED);
@@ -226,26 +233,29 @@ export class HUD {
     if (this.showMap) this.drawMap(c, game, pc);
   }
 
-  private drawMissileThreats(c: CanvasRenderingContext2D, player: THREE.Vector3, cam: THREE.PerspectiveCamera,
-                             incoming: readonly Missile[], markers: boolean) {
-    if (incoming.length === 0) return;
+  private drawMissileThreats(c: CanvasRenderingContext2D, player: Aircraft, cam: THREE.PerspectiveCamera,
+                             incoming: readonly Missile[], markers: boolean, timedFlareWindow: number): boolean {
+    if (incoming.length === 0) return false;
 
     const cx = this.w / 2, cy = this.h / 2;
     const edgeX = cx - Math.min(65, cx * 0.4);
     const edgeY = cy - Math.min(48, cy * 0.4);
-    const threats = markers
-      ? incoming.map((m) => ({ m, distance: m.pos.distanceTo(player) })).sort((a, b) => b.distance - a.distance)
-      : incoming.map((m) => ({ m, distance: m.pos.distanceTo(player) }));
+    const threats = incoming.map((m) => ({ m, distance: m.pos.distanceTo(player.position) }));
+    if (markers) threats.sort((a, b) => b.distance - a.distance);
     const marker = { x: 0, y: 0, behind: false };
+    const flaresReady = timedFlareWindow > 0 && player.flares > 0 && player.flareCooldown <= 0;
+    let flareNow = false;
 
     c.save();
     c.font = '700 13px "Rajdhani", system-ui, sans-serif';
     c.textAlign = 'center';
     c.shadowBlur = 0;
     for (const { m, distance } of threats) {
+      const impactTime = markers || flaresReady ? estimateTimeToImpact(m, player, distance) : null;
+      if (flaresReady && inTimedFlareWindow(m, player, distance, impactTime, timedFlareWindow)) flareNow = true;
       const color = distance < 1200 ? RED : ORANGE;
       if (!markers) {
-        _q.copy(m.pos).sub(player).applyMatrix4(_mInv.copy(cam.matrixWorldInverse).setPosition(0, 0, 0));
+        _q.copy(m.pos).sub(player.position).applyMatrix4(_mInv.copy(cam.matrixWorldInverse).setPosition(0, 0, 0));
         const angle = Math.atan2(_q.x, _q.y);
         this.missileArrow(c, cx + Math.sin(angle) * 90, cy - Math.cos(angle) * 90, angle, color);
         continue;
@@ -276,7 +286,8 @@ export class HUD {
         this.missileArrow(c, x, y, Math.atan2(dx, -dy), color, true);
       }
       const range = distance >= 1000 ? `${(distance / 1000).toFixed(1)} km` : `${Math.round(distance)} m`;
-      const label = `${marker.behind ? 'REAR' : 'MSL'}  ${range}`;
+      const countdown = impactTime === null ? '' : ` · ${impactTime > 99 ? '99+' : impactTime.toFixed(1)} s`;
+      const label = `${marker.behind ? 'REAR' : 'MSL'}  ${range}${countdown}`;
       const width = c.measureText(label).width + 10;
       const labelX = clamp(x, width / 2, this.w - width / 2);
       const labelY = y + labelOffset <= this.h - 4 ? y + labelOffset : y - labelOffset + 8;
@@ -286,6 +297,7 @@ export class HUD {
       c.fillText(label, labelX, labelY);
     }
     c.restore();
+    return flareNow;
   }
 
   private missileArrow(c: CanvasRenderingContext2D, x: number, y: number, angle: number,

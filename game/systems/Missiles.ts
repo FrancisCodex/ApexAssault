@@ -52,15 +52,20 @@ const tmpA = new THREE.Vector3();
 const tmpB = new THREE.Vector3();
 const tmpQ = new THREE.Quaternion();
 const Z = new THREE.Vector3(0, 0, -1);
+const FLARE_RANGE = 3200;
 
-function flareResistance(m: Missile, target: Aircraft, distance: number, timingWindow: number, scale: number) {
-  const resistance = m.spec.flareResist;
-  if (timingWindow <= 0 || resistance >= 1 || distance <= 0) return resistance;
-  // Estimate time to contact from relative closing speed, so the useful window
-  // accounts for both the missile's speed and the player's direction of flight.
+/** Estimate seconds to contact at the current closing speed. */
+export function estimateTimeToImpact(m: Missile, target: Combatant, distance: number): number | null {
+  if (distance <= 0) return null;
   const closingSpeed = tmpA.copy(m.vel).sub(target.velocity)
     .dot(tmpB.copy(target.position).sub(m.pos)) / distance;
-  return closingSpeed > 0 && distance / closingSpeed <= timingWindow ? resistance * scale : resistance;
+  return closingSpeed > 0 ? distance / closingSpeed : null;
+}
+
+export function inTimedFlareWindow(m: Missile, target: Combatant, distance: number,
+                                   impactTime: number | null, window: number): boolean {
+  return window > 0 && m.team !== target.team && m.spec.flareResist < 1
+    && distance < FLARE_RANGE && impactTime !== null && impactTime <= window;
 }
 
 /** Rotate unit vector `dir` toward unit vector `to` by at most `maxAngle`. */
@@ -152,11 +157,12 @@ export class Missiles {
       const ac = tgt as Aircraft;
       if (ac.flareDeployId !== m.flareCheckId && ac.flareTimer > 0) {
         const distance = m.pos.distanceTo(ac.position);
-        if (distance < 3200) {
+        if (distance < FLARE_RANGE) {
           m.flareCheckId = ac.flareDeployId;
-          const resistance = targetingPlayer
-            ? flareResistance(m, ac, distance, ctx.tuning.timedFlareWindow, ctx.tuning.timedFlareResistanceScale)
-            : s.flareResist;
+          const window = ctx.tuning.timedFlareWindow;
+          const timed = targetingPlayer && window > 0
+            && inTimedFlareWindow(m, ac, distance, estimateTimeToImpact(m, ac, distance), window);
+          const resistance = s.flareResist * (timed ? ctx.tuning.timedFlareResistanceScale : 1);
           if (Math.random() > resistance) {
             const f = ctx.flares.nearestFor(ac, m.pos);
             if (f) m.target = f;

@@ -81,12 +81,14 @@ Press `V` to cycle through close chase, far chase, cockpit and HUD-only views. E
 flyable aircraft has its own cockpit layout with live instruments and animated
 flight controls. Hold the free-look controls to inspect the panel and pedals.
 
-Enable **Incoming missile markers** under **Settings → Graphics** to see a box and
-range for missiles homing in on you. Arrows show their direction outside your view.
+Enable **Incoming missile markers** under **Settings → Graphics** to see a box,
+range and estimated time to impact for missiles homing in on you. Arrows show
+their direction outside your view.
 
 On Easy and Normal, hostile missiles turn more slowly while tracking you. Flares
 are more effective against a closing missile when released within roughly
-2.5 seconds of impact on Easy or 1.75 seconds on Normal.
+2.5 seconds of impact on Easy or 1.75 seconds on Normal. **FLARE NOW** appears
+when you have a flare ready and a missile enters that window.
 
 ## Running locally
 
