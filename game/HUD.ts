@@ -3,6 +3,7 @@ import type { GameContext, Combatant } from './core/context';
 import type { PlayerController } from './PlayerController';
 import type { CameraMode } from './data/types';
 import type { HudStat } from './missions/Mission';
+import type { Missile } from './systems/Missiles';
 import type { GroundTarget } from './entities/GroundTarget';
 import { GROUND_LABEL } from './entities/GroundTarget';
 import { clamp, DEG, headingOf, formatTime } from './core/utils';
@@ -36,7 +37,6 @@ export class HUD {
   hitMarker = 0;
   damageFlash = 0;
   cloud = 0;
-  missileWarn = false;
   lockWarn = false;
   private mapImage: HTMLCanvasElement | null = null;
 
@@ -66,14 +66,15 @@ export class HUD {
 
   private project(world: THREE.Vector3, cam: THREE.Camera, out: { x: number; y: number; behind: boolean }) {
     _p.copy(world).applyMatrix4(cam.matrixWorldInverse);
-    out.behind = _p.z > 0;
+    out.behind = _p.z >= 0;
     _p.applyMatrix4((cam as THREE.PerspectiveCamera).projectionMatrix);
     out.x = (_p.x * 0.5 + 0.5) * this.w;
     out.y = (-_p.y * 0.5 + 0.5) * this.h;
     return out;
   }
 
-  draw(dt: number, game: GameContext, pc: PlayerController, camMode: CameraMode, stats: HudStat[], score: number, mouseAim: boolean) {
+  draw(dt: number, game: GameContext, pc: PlayerController, camMode: CameraMode, stats: HudStat[],
+       score: number, mouseAim: boolean, incoming: readonly Missile[], missileMarkers: boolean) {
     const c = this.ctx2d;
     const ac = pc.ac;
     const cam = game.camera;
@@ -83,6 +84,7 @@ export class HUD {
     c.lineJoin = 'round';
     c.font = '600 13px "Rajdhani", "Segoe UI", system-ui, sans-serif';
     const blinkOn = Math.floor(this.blink * 4) % 2 === 0;
+    const missileWarn = incoming.length > 0;
 
     // Whiteout inside clouds.
     if (this.cloud > 0.01) {
@@ -174,6 +176,7 @@ export class HUD {
     this.drawRadar(c, game, pc);
     this.drawWeapons(c, pc, game.time);
     this.drawStats(c, stats, score);
+    this.drawMissileThreats(c, ac.position, cam, incoming, missileMarkers);
 
     // --- Warnings ---
     let wy = cy - this.h * 0.24;
@@ -188,30 +191,15 @@ export class HUD {
       c.fillText(text, cx, wy);
       wy += big ? 40 : 32;
     };
-    if (this.missileWarn && blinkOn) warn('MISSILE ALERT', RED, true);
+    if (missileWarn && blinkOn) warn('MISSILE ALERT', RED, true);
     else if (this.lockWarn && blinkOn) warn('WARNING', RED, true);
-    else if (this.missileWarn || this.lockWarn) wy += 40;
+    else if (missileWarn || this.lockWarn) wy += 40;
     if (ac.stalled && blinkOn) warn('STALL', RED);
     const pullUp = this.pullUp(ac, game);
     if (pullUp && blinkOn) warn('PULL UP', RED);
     const out = Math.max(Math.abs(ac.position.x), Math.abs(ac.position.z)) > MAP.combatHalf;
     if (out) warn('RETURN TO COMBAT AREA', ORANGE);
     if (ac.isHeli && ac.landed) warn('LANDED', GREEN);
-
-    // Missile direction indicators around the reticle.
-    for (const m of game.missiles.incoming(ac)) {
-      _q.copy(m.pos).sub(ac.position);
-      const d = _q.length();
-      _q.applyMatrix4(_mInv.copy(cam.matrixWorld).invert().setPosition(0, 0, 0));
-      const ang = Math.atan2(_q.x, _q.y);
-      const r = 90;
-      c.save();
-      c.translate(cx + Math.sin(ang) * r, cy - Math.cos(ang) * r);
-      c.rotate(ang);
-      c.fillStyle = d < 1200 ? RED : ORANGE;
-      c.beginPath(); c.moveTo(0, -12); c.lineTo(8, 4); c.lineTo(-8, 4); c.closePath(); c.fill();
-      c.restore();
-    }
 
     // Hit / kill notices under the reticle.
     c.textAlign = 'center';
@@ -236,6 +224,88 @@ export class HUD {
     }
 
     if (this.showMap) this.drawMap(c, game, pc);
+  }
+
+  private drawMissileThreats(c: CanvasRenderingContext2D, player: THREE.Vector3, cam: THREE.PerspectiveCamera,
+                             incoming: readonly Missile[], markers: boolean) {
+    if (incoming.length === 0) return;
+
+    const cx = this.w / 2, cy = this.h / 2;
+    const edgeX = cx - Math.min(65, cx * 0.4);
+    const edgeY = cy - Math.min(48, cy * 0.4);
+    const threats = markers
+      ? incoming.map((m) => ({ m, distance: m.pos.distanceTo(player) })).sort((a, b) => b.distance - a.distance)
+      : incoming.map((m) => ({ m, distance: m.pos.distanceTo(player) }));
+    const marker = { x: 0, y: 0, behind: false };
+
+    c.save();
+    c.font = '700 13px "Rajdhani", system-ui, sans-serif';
+    c.textAlign = 'center';
+    c.shadowBlur = 0;
+    for (const { m, distance } of threats) {
+      const color = distance < 1200 ? RED : ORANGE;
+      if (!markers) {
+        _q.copy(m.pos).sub(player).applyMatrix4(_mInv.copy(cam.matrixWorldInverse).setPosition(0, 0, 0));
+        const angle = Math.atan2(_q.x, _q.y);
+        this.missileArrow(c, cx + Math.sin(angle) * 90, cy - Math.cos(angle) * 90, angle, color);
+        continue;
+      }
+
+      this.project(m.pos, cam, marker);
+      const onScreen = !marker.behind
+        && marker.x >= 0 && marker.x <= this.w && marker.y >= 0 && marker.y <= this.h;
+      let x = marker.x, y = marker.y;
+      let labelOffset = 21;
+      if (onScreen) {
+        const radius = clamp(9000 / Math.max(distance, 1), 12, 22);
+        c.strokeStyle = '#1a1012';
+        c.lineWidth = 5;
+        c.strokeRect(x - radius, y - radius, radius * 2, radius * 2);
+        c.strokeStyle = color;
+        c.lineWidth = 2;
+        c.strokeRect(x - radius, y - radius, radius * 2, radius * 2);
+        labelOffset = radius + 16;
+      } else {
+        // Camera-space bearing stays on the correct side even behind the camera.
+        _q.copy(m.pos).applyMatrix4(cam.matrixWorldInverse);
+        const dx = _q.x;
+        const dy = Math.abs(dx) + Math.abs(_q.y) < 1e-6 ? 1 : -_q.y;
+        const scale = 1 / Math.max(Math.abs(dx) / edgeX, Math.abs(dy) / edgeY);
+        x = cx + dx * scale;
+        y = cy + dy * scale;
+        this.missileArrow(c, x, y, Math.atan2(dx, -dy), color, true);
+      }
+      const range = distance >= 1000 ? `${(distance / 1000).toFixed(1)} km` : `${Math.round(distance)} m`;
+      const label = `${marker.behind ? 'REAR' : 'MSL'}  ${range}`;
+      const width = c.measureText(label).width + 10;
+      const labelX = clamp(x, width / 2, this.w - width / 2);
+      const labelY = y + labelOffset <= this.h - 4 ? y + labelOffset : y - labelOffset + 8;
+      c.fillStyle = '#1a1012';
+      c.fillRect(labelX - width / 2, labelY - 12, width, 16);
+      c.fillStyle = color;
+      c.fillText(label, labelX, labelY);
+    }
+    c.restore();
+  }
+
+  private missileArrow(c: CanvasRenderingContext2D, x: number, y: number, angle: number,
+                       color: string, outlined = false) {
+    c.save();
+    c.translate(x, y);
+    c.rotate(angle);
+    c.beginPath();
+    c.moveTo(0, -12);
+    c.lineTo(8, 4);
+    c.lineTo(-8, 4);
+    c.closePath();
+    if (outlined) {
+      c.lineWidth = 4;
+      c.strokeStyle = '#1a1012';
+      c.stroke();
+    }
+    c.fillStyle = color;
+    c.fill();
+    c.restore();
   }
 
   private pullUp(ac: { position: THREE.Vector3; velocity: THREE.Vector3; isHeli: boolean; altitude: number }, game: GameContext) {

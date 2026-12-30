@@ -70,6 +70,7 @@ export const SettingsPanel = ({ onClose }: { onClose: () => void }) => {
                 <Toggle label="Volumetric-style clouds" value={settings.clouds} onChange={(v) => updateSettings({ clouds: v })} />
                 <Toggle label="Bloom" hint="Glow on afterburners, explosions and tracers." value={settings.bloom} onChange={(v) => updateSettings({ bloom: v })} />
                 <Toggle label="Rear-view mirror" hint="Picture-in-picture view behind your aircraft." value={settings.rearMirror} onChange={(v) => updateSettings({ rearMirror: v })} />
+                <Toggle label="Incoming missile markers" hint="Draw a box and distance around incoming missiles, with direction arrows for missiles outside your view." value={settings.missileMarkers} onChange={(v) => updateSettings({ missileMarkers: v })} />
                 <Slider label="Field of view" value={settings.fov} min={50} max={90} onChange={(v) => updateSettings({ fov: v })} format={(v) => `${v}°`} />
               </>
             )}

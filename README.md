@@ -81,6 +81,9 @@ Press `V` to cycle through close chase, far chase, cockpit and HUD-only views. E
 flyable aircraft has its own cockpit layout with live instruments and animated
 flight controls. Hold the free-look controls to inspect the panel and pedals.
 
+Enable **Incoming missile markers** under **Settings → Graphics** to see a box and
+range for missiles homing in on you. Arrows show their direction outside your view.
+
 ## Running locally
 
 **Prerequisites:** Node.js 18+

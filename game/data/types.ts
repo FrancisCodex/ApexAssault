@@ -16,6 +16,7 @@ export interface Settings {
   clouds: boolean;
   bloom: boolean;
   rearMirror: boolean;
+  missileMarkers: boolean;
   fov: number;
   masterVolume: number;
   musicVolume: number;
@@ -30,6 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
   clouds: true,
   bloom: true,
   rearMirror: false,
+  missileMarkers: false,
   fov: 65,
   masterVolume: 70,
   musicVolume: 50,

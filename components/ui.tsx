@@ -41,6 +41,7 @@ export const StatBar = ({ label, value, color = 'bg-emerald-300' }: { label: str
 
 export const Toggle = ({ value, onChange, label, hint }: { value: boolean; onChange: (v: boolean) => void; label: string; hint?: string }) => (
   <button
+    aria-pressed={value}
     onClick={() => onChange(!value)}
     className="w-full flex items-center justify-between gap-4 p-3 bg-white/5 border border-white/10 hover:border-white/25 text-left"
   >
