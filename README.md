@@ -77,6 +77,10 @@ fly the same physics model you do.
 
 Click the screen once in flight to capture the mouse. Pitch can be inverted in Settings.
 
+Press `V` to cycle through close chase, far chase, cockpit and HUD-only views. Each
+flyable aircraft has its own cockpit layout with live instruments and animated
+flight controls. Hold the free-look controls to inspect the panel and pedals.
+
 ## Running locally
 
 **Prerequisites:** Node.js 18+

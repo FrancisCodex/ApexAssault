@@ -390,8 +390,6 @@ export class Engine implements MissionHost {
     if (playing && ctx.player && this.pc) {
       if (this.pc.actions.camera) this.rig.cycle();
       this.rig.update(dt, ctx.player, this.pc, ctx.terrain, this.settings.controlMode === 'MOUSE_AIM');
-      const near = this.rig.mode === 'COCKPIT' || this.rig.mode === 'HUD' ? 0.15 : 1;
-      if (this.camera.near !== near) { this.camera.near = near; this.camera.updateProjectionMatrix(); }
     } else if (this.phase === 'MENU') {
       this.rig.updateCinematic(dt, ctx.terrain);
     }
@@ -487,6 +485,7 @@ export class Engine implements MissionHost {
   private render() {
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
+    this.rig.renderCockpit(this.renderer);
 
     const p = this.ctx.player;
     if (this.settings.rearMirror && p?.alive && this.phase === 'PLAYING') {
@@ -531,6 +530,7 @@ export class Engine implements MissionHost {
     this.input.detach();
     this.input.releaseLock();
     this.audio.silence();
+    this.rig.dispose();
     this.renderer.dispose();
   }
 }
