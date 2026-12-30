@@ -16,6 +16,7 @@ export interface Settings {
   clouds: boolean;
   bloom: boolean;
   rearMirror: boolean;
+  missileMarkers: boolean;
   fov: number;
   masterVolume: number;
   musicVolume: number;
@@ -30,6 +31,7 @@ export const DEFAULT_SETTINGS: Settings = {
   clouds: true,
   bloom: true,
   rearMirror: false,
+  missileMarkers: false,
   fov: 65,
   masterVolume: 70,
   musicVolume: 50,
@@ -84,9 +86,25 @@ export const DIFFICULTY_TUNING: Record<Difficulty, {
   aiReaction: number;
   enemyCount: number;
   aiMissileRate: number;
+  missileTurnAgainstPlayer: number;
+  /** Maximum estimated seconds to contact for the flare timing bonus. */
+  timedFlareWindow: number;
+  timedFlareResistanceScale: number;
 }> = {
-  EASY: { damageTaken: 0.5, aiAccuracy: 0.45, aiReaction: 0.55, enemyCount: 0.75, aiMissileRate: 0.5 },
-  NORMAL: { damageTaken: 0.8, aiAccuracy: 0.65, aiReaction: 0.75, enemyCount: 1, aiMissileRate: 0.8 },
-  HARD: { damageTaken: 1.1, aiAccuracy: 0.8, aiReaction: 0.9, enemyCount: 1.25, aiMissileRate: 1 },
-  ACE: { damageTaken: 1.4, aiAccuracy: 0.95, aiReaction: 1, enemyCount: 1.5, aiMissileRate: 1.25 },
+  EASY: {
+    damageTaken: 0.5, aiAccuracy: 0.45, aiReaction: 0.55, enemyCount: 0.75, aiMissileRate: 0.5,
+    missileTurnAgainstPlayer: 0.6, timedFlareWindow: 2.5, timedFlareResistanceScale: 0.2,
+  },
+  NORMAL: {
+    damageTaken: 0.8, aiAccuracy: 0.65, aiReaction: 0.75, enemyCount: 1, aiMissileRate: 0.8,
+    missileTurnAgainstPlayer: 0.8, timedFlareWindow: 1.75, timedFlareResistanceScale: 0.5,
+  },
+  HARD: {
+    damageTaken: 1.1, aiAccuracy: 0.8, aiReaction: 0.9, enemyCount: 1.25, aiMissileRate: 1,
+    missileTurnAgainstPlayer: 1, timedFlareWindow: 0, timedFlareResistanceScale: 1,
+  },
+  ACE: {
+    damageTaken: 1.4, aiAccuracy: 0.95, aiReaction: 1, enemyCount: 1.5, aiMissileRate: 1.25,
+    missileTurnAgainstPlayer: 1, timedFlareWindow: 0, timedFlareResistanceScale: 1,
+  },
 };

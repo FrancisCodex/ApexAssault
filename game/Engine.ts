@@ -390,8 +390,6 @@ export class Engine implements MissionHost {
     if (playing && ctx.player && this.pc) {
       if (this.pc.actions.camera) this.rig.cycle();
       this.rig.update(dt, ctx.player, this.pc, ctx.terrain, this.settings.controlMode === 'MOUSE_AIM');
-      const near = this.rig.mode === 'COCKPIT' || this.rig.mode === 'HUD' ? 0.15 : 1;
-      if (this.camera.near !== near) { this.camera.near = near; this.camera.updateProjectionMatrix(); }
     } else if (this.phase === 'MENU') {
       this.rig.updateCinematic(dt, ctx.terrain);
     }
@@ -407,11 +405,11 @@ export class Engine implements MissionHost {
       if (this.pc.actions.map) this.hud.showMap = !this.hud.showMap;
       this.hud.cloud = this.world.clouds && this.rig.mode !== 'CHASE_FAR' ? this.world.clouds.densityAt(this.camera.position) : 0;
       const incoming = ctx.missiles.incoming(ctx.player);
-      this.hud.missileWarn = incoming.length > 0;
-      if (this.hud.missileWarn) this.audio.missileAlert();
+      if (incoming.length > 0) this.audio.missileAlert();
       this.hud.lockWarn = ctx.aircraft.some((a) => a.alive && a.ai && a.ai.target === ctx.player && a.ai.lockTime > 0.4)
         || ctx.ground.some((g) => g.isLocking(ctx.player!));
-      this.hud.draw(dt, ctx, this.pc, this.rig.mode, this.mission.stats(), this.score, this.settings.controlMode === 'MOUSE_AIM');
+      this.hud.draw(dt, ctx, this.pc, this.rig.mode, this.mission.stats(), this.score,
+        this.settings.controlMode === 'MOUSE_AIM', incoming, this.settings.missileMarkers);
       if (this.settings.rearMirror && ctx.player.alive) this.drawMirrorFrame();
       this.audio.updateEngine(dt, ctx.player.throttle, ctx.player.speed, ctx.player.spec.kind, ctx.player.alive && this.phase === 'PLAYING');
     }
@@ -487,6 +485,7 @@ export class Engine implements MissionHost {
   private render() {
     if (this.composer) this.composer.render();
     else this.renderer.render(this.scene, this.camera);
+    this.rig.renderCockpit(this.renderer);
 
     const p = this.ctx.player;
     if (this.settings.rearMirror && p?.alive && this.phase === 'PLAYING') {
@@ -531,6 +530,7 @@ export class Engine implements MissionHost {
     this.input.detach();
     this.input.releaseLock();
     this.audio.silence();
+    this.rig.dispose();
     this.renderer.dispose();
   }
 }

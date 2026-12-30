@@ -14,19 +14,21 @@ export const AircraftPreview = ({ id }: { id: AircraftId }) => {
     const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
     renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.1;
+    renderer.toneMappingExposure = 1;
     const scene = new THREE.Scene();
     const pmrem = new THREE.PMREMGenerator(renderer);
-    const env = pmrem.fromScene(new RoomEnvironment(), 0.04);
+    const studio = new RoomEnvironment();
+    const env = pmrem.fromScene(studio, 0.04);
+    studio.dispose();
     scene.environment = env.texture;
-    scene.environmentIntensity = 0.6;
+    scene.environmentIntensity = 0.55;
     const camera = new THREE.PerspectiveCamera(32, 1, 0.5, 500);
-    scene.add(new THREE.HemisphereLight('#cfe3ff', '#3a3326', 1.6));
-    const sun = new THREE.DirectionalLight('#fff2dd', 2.6);
-    sun.position.set(20, 30, 15);
+    scene.add(new THREE.HemisphereLight('#cfe3ff', '#3a3326', 0.95));
+    const sun = new THREE.DirectionalLight('#fff2dd', 1.5);
+    sun.position.set(16, 24, -16);
     scene.add(sun);
-    const rim = new THREE.DirectionalLight('#8fb8ff', 1.2);
-    rim.position.set(-20, 10, -25);
+    const rim = new THREE.DirectionalLight('#8fb8ff', 0.9);
+    rim.position.set(-20, 10, 25);
     scene.add(rim);
 
     const model = createAircraftModel(id, 'BLUE');
@@ -37,8 +39,6 @@ export const AircraftPreview = ({ id }: { id: AircraftId }) => {
     const pivot = new THREE.Group();
     pivot.add(model.root);
     scene.add(pivot);
-    camera.position.set(size * 0.72, size * 0.34, size * 0.88);
-    camera.lookAt(0, 0, 0);
 
     const ground = new THREE.Mesh(
       new THREE.CircleGeometry(size * 0.6, 48),
@@ -55,6 +55,9 @@ export const AircraftPreview = ({ id }: { id: AircraftId }) => {
       const w = canvas.clientWidth, h = canvas.clientHeight;
       renderer.setSize(w, h, false);
       camera.aspect = w / Math.max(h, 1);
+      const distance = size * Math.max(1, 1.15 / Math.max(camera.aspect, 0.1));
+      camera.position.set(distance * 0.69, distance * 0.55, -distance * 0.79);
+      camera.lookAt(0, -size * 0.06, 0);
       camera.updateProjectionMatrix();
     };
     resize();
@@ -72,15 +75,18 @@ export const AircraftPreview = ({ id }: { id: AircraftId }) => {
       renderer.render(scene, camera);
     };
     loop();
-    window.addEventListener('resize', resize);
+    const observer = new ResizeObserver(resize);
+    observer.observe(canvas);
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener('resize', resize);
+      observer.disconnect();
+      ground.geometry.dispose();
+      ground.material.dispose();
       env.dispose();
       pmrem.dispose();
       renderer.dispose();
     };
   }, [id]);
 
-  return <canvas ref={ref} className="w-full h-full block" aria-label={`${AIRCRAFT[id].name} preview`} />;
+  return <canvas ref={ref} className="absolute inset-0 w-full h-full block" aria-label={`${AIRCRAFT[id].name} preview`} />;
 };

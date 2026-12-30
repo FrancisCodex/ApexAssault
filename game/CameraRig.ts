@@ -3,7 +3,7 @@ import type { Aircraft } from './entities/Aircraft';
 import type { PlayerController } from './PlayerController';
 import type { CameraMode } from './data/types';
 import type { Terrain } from './world/Terrain';
-import { clamp, damp, rand } from './core/utils';
+import { clamp, damp, DEG, rand } from './core/utils';
 import { FRIENDLY_BASE } from './world/layout';
 import { createCockpit } from './models/Cockpit';
 
@@ -22,11 +22,19 @@ export class CameraRig {
   private shake = 0;
   private cineAngle = 0;
   private deathTimer = 0;
-  private cockpit: THREE.Group | null = null;
-  private cockpitFor = '';
+  private cockpit: ReturnType<typeof createCockpit> | null = null;
+  private cockpitFor: Aircraft['spec']['id'] | undefined;
+  private cockpitScene = new THREE.Scene();
+  private cockpitCamera = new THREE.PerspectiveCamera(65, 1, 0.025, 12);
+  private cockpitVisible = false;
   baseFov = 65;
 
-  constructor(public camera: THREE.PerspectiveCamera) {}
+  constructor(public camera: THREE.PerspectiveCamera) {
+    const fill = new THREE.HemisphereLight('#d9e8fc', '#55534f', 2.0);
+    const key = new THREE.DirectionalLight('#fff2d9', 1.35);
+    key.position.set(-1.5, 3, 1.6);
+    this.cockpitScene.add(fill, key);
+  }
 
   cycle() {
     const order: CameraMode[] = ['CHASE', 'CHASE_FAR', 'COCKPIT', 'HUD'];
@@ -38,20 +46,43 @@ export class CameraRig {
   reset(ac: Aircraft) {
     this.smoothQ.copy(ac.quaternion);
     this.deathTimer = 0;
-    this.ensureCockpit(ac);
+    this.cockpitVisible = false;
   }
 
   private ensureCockpit(ac: Aircraft) {
-    if (this.cockpitFor === ac.id) return;
-    if (this.cockpit) this.cockpit.parent?.remove(this.cockpit);
-    this.cockpit = createCockpit(ac.spec.kind);
-    this.cockpit.position.set(...ac.spec.cockpit);
-    ac.model.root.add(this.cockpit);
-    this.cockpitFor = ac.id;
+    if (this.cockpitFor === ac.spec.id) return;
+    this.cockpit?.dispose();
+    this.cockpit = createCockpit(ac.spec.id);
+    this.cockpitScene.add(this.cockpit.root);
+    this.cockpitFor = ac.spec.id;
+  }
+
+  renderCockpit(renderer: THREE.WebGLRenderer) {
+    if (!this.cockpitVisible) return;
+    const view = this.cockpitCamera;
+    if (view.aspect !== this.camera.aspect || view.fov !== this.camera.fov) {
+      view.aspect = this.camera.aspect;
+      view.fov = this.camera.fov;
+      view.updateProjectionMatrix();
+    }
+    // Keep the exterior colour buffer and give the cabin its own close-range depth.
+    const autoClear = renderer.autoClear;
+    renderer.autoClear = false;
+    try {
+      renderer.clearDepth();
+      renderer.render(this.cockpitScene, view);
+    } finally {
+      renderer.autoClear = autoClear;
+    }
+  }
+
+  dispose() {
+    this.cockpit?.dispose();
   }
 
   /** Menu background: slow orbit over Port Ardent. */
   updateCinematic(dt: number, terrain: Terrain) {
+    this.cockpitVisible = false;
     this.cineAngle += dt * 0.025;
     const r = 3200;
     _pos.set(FRIENDLY_BASE.x + Math.cos(this.cineAngle) * r, 0, FRIENDLY_BASE.z + Math.sin(this.cineAngle) * r);
@@ -64,14 +95,14 @@ export class CameraRig {
   }
 
   update(dt: number, ac: Aircraft, pc: PlayerController, terrain: Terrain, mouseAim: boolean) {
-    this.ensureCockpit(ac);
     const cam = this.camera;
+    this.cockpitVisible = ac.alive && this.mode === 'COCKPIT';
     if (!ac.alive) { this.updateDeath(dt, ac, terrain); return; }
 
     const inside = this.mode === 'COCKPIT' || this.mode === 'HUD';
     ac.model.body.visible = !inside;
-    for (const r of ac.model.rotors) r.visible = !inside || this.mode === 'COCKPIT';
-    if (this.cockpit) this.cockpit.visible = this.mode === 'COCKPIT';
+    for (const r of ac.model.rotors) r.visible = !inside || this.cockpitVisible;
+    for (const r of ac.model.tailRotors) r.visible = !inside;
 
     // Speed-sensitive FOV and G-shake.
     const ab = clamp((ac.throttle - 0.85) / 0.15, 0, 1);
@@ -85,6 +116,7 @@ export class CameraRig {
       _pos.set(...ac.spec.cockpit).applyQuaternion(ac.quaternion).add(ac.position);
       cam.position.copy(_pos);
       let yaw = pc.look.yaw, pitch = pc.look.pitch;
+      if (this.cockpitVisible) pitch -= 9 * DEG;
       if (pc.look.back) { yaw = Math.PI * 0.92; pitch = 0.15; }
       if (pc.look.target && pc.target) {
         _q.copy(ac.quaternion).invert();
@@ -100,6 +132,11 @@ export class CameraRig {
         cam.rotateY(rand(-1, 1) * 0.004 * sh);
       }
       cam.up.set(0, 1, 0).applyQuaternion(cam.quaternion);
+      if (this.cockpitVisible) {
+        this.ensureCockpit(ac);
+        this.cockpit?.update(dt, pc);
+        this.cockpitCamera.quaternion.copy(ac.quaternion).invert().multiply(cam.quaternion);
+      }
       return;
     }
 
@@ -166,7 +203,8 @@ export class CameraRig {
   private updateDeath(dt: number, ac: Aircraft, terrain: Terrain) {
     this.deathTimer += dt;
     ac.model.body.visible = true;
-    if (this.cockpit) this.cockpit.visible = false;
+    for (const r of ac.model.rotors) r.visible = true;
+    for (const r of ac.model.tailRotors) r.visible = true;
     const a = this.deathTimer * 0.4;
     _pos.set(Math.cos(a) * 90, 45, Math.sin(a) * 90).add(ac.position);
     _pos.y = Math.max(_pos.y, terrain.getSurface(_pos.x, _pos.z) + 20);

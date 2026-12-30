@@ -77,6 +77,19 @@ fly the same physics model you do.
 
 Click the screen once in flight to capture the mouse. Pitch can be inverted in Settings.
 
+Press `V` to cycle through close chase, far chase, cockpit and HUD-only views. Each
+flyable aircraft has its own cockpit layout with live instruments and animated
+flight controls. Hold the free-look controls to inspect the panel and pedals.
+
+Enable **Incoming missile markers** under **Settings → Graphics** to see a box,
+range and estimated time to impact for missiles homing in on you. Arrows show
+their direction outside your view.
+
+On Easy and Normal, hostile missiles turn more slowly while tracking you. Flares
+are more effective against a closing missile when released within roughly
+2.5 seconds of impact on Easy or 1.75 seconds on Normal. **FLARE NOW** appears
+when you have a flare ready and a missile enters that window.
+
 ## Running locally
 
 **Prerequisites:** Node.js 18+
@@ -93,6 +106,22 @@ npm run build      # production build
 npm run typecheck  # TypeScript check
 ```
 
+## Editing the planes in Blender
+
+Open `assets/aircraft/aircraft.blend` in Blender to edit the nine fixed-wing aircraft. The file lays them out separately for editing. The game loads the bundled `assets/aircraft/aircraft.glb`.
+
+To regenerate both files from the aircraft generator, run this from the project root with Blender 5.3:
+
+```sh
+blender --background --python assets/aircraft/build_aircraft.py
+```
+
+After saving manual edits in Blender, export the game asset with the command below. The export batches the parts and centers each aircraft while keeping the saved editing layout.
+
+```sh
+blender --background assets/aircraft/aircraft.blend --python assets/aircraft/build_aircraft.py -- --export-only
+```
+
 ## Project structure
 
 ```
@@ -107,7 +136,8 @@ game/
   systems/             bullets, missiles, flares, particles, effects
   world/               terrain, water, sky, clouds, map layout
   missions/            Attack and Defense missions
-  models/              procedural aircraft, buildings and cockpit geometry
+  models/              aircraft loading, helicopter, buildings and cockpit geometry
+assets/aircraft/       editable Blender project, generator and bundled game models
 components/            React menus and mission overlay
 ```
 

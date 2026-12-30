@@ -52,6 +52,21 @@ const tmpA = new THREE.Vector3();
 const tmpB = new THREE.Vector3();
 const tmpQ = new THREE.Quaternion();
 const Z = new THREE.Vector3(0, 0, -1);
+const FLARE_RANGE = 3200;
+
+/** Estimate seconds to contact at the current closing speed. */
+export function estimateTimeToImpact(m: Missile, target: Combatant, distance: number): number | null {
+  if (distance <= 0) return null;
+  const closingSpeed = tmpA.copy(m.vel).sub(target.velocity)
+    .dot(tmpB.copy(target.position).sub(m.pos)) / distance;
+  return closingSpeed > 0 ? distance / closingSpeed : null;
+}
+
+export function inTimedFlareWindow(m: Missile, target: Combatant, distance: number,
+                                   impactTime: number | null, window: number): boolean {
+  return window > 0 && m.team !== target.team && m.spec.flareResist < 1
+    && distance < FLARE_RANGE && impactTime !== null && impactTime <= window;
+}
 
 /** Rotate unit vector `dir` toward unit vector `to` by at most `maxAngle`. */
 function rotateTowards(dir: THREE.Vector3, to: THREE.Vector3, maxAngle: number) {
@@ -137,13 +152,21 @@ export class Missiles {
 
     // --- Countermeasures: each new flare release gives one chance to decoy. ---
     const tgt = m.target;
+    const targetingPlayer = tgt !== null && tgt === ctx.player && m.team !== ctx.player.team;
     if (tgt && isCombatant(tgt) && tgt.isAir) {
-      const ac = tgt as unknown as Aircraft;
-      if (ac.flareDeployId !== m.flareCheckId && ac.flareTimer > 0 && m.pos.distanceTo(ac.position) < 3200) {
-        m.flareCheckId = ac.flareDeployId;
-        if (Math.random() > s.flareResist) {
-          const f = ctx.flares.nearestFor(ac, m.pos);
-          if (f) m.target = f;
+      const ac = tgt as Aircraft;
+      if (ac.flareDeployId !== m.flareCheckId && ac.flareTimer > 0) {
+        const distance = m.pos.distanceTo(ac.position);
+        if (distance < FLARE_RANGE) {
+          m.flareCheckId = ac.flareDeployId;
+          const window = ctx.tuning.timedFlareWindow;
+          const timed = targetingPlayer && window > 0
+            && inTimedFlareWindow(m, ac, distance, estimateTimeToImpact(m, ac, distance), window);
+          const resistance = s.flareResist * (timed ? ctx.tuning.timedFlareResistanceScale : 1);
+          if (Math.random() > resistance) {
+            const f = ctx.flares.nearestFor(ac, m.pos);
+            if (f) m.target = f;
+          }
         }
       }
     }
@@ -169,7 +192,8 @@ export class Missiles {
         const vsGround = isCombatant(m.target) && !m.target.isAir;
         if (vsGround && !s.drop) tmpA.y += Math.min(dist * 0.18, 260) * smoothstep(700, 2200, dist);
         tmpA.sub(m.pos).normalize();
-        const turnRate = (s.turnG * G) / Math.max(m.speed, 50);
+        const turnScale = targetingPlayer && m.target === tgt ? ctx.tuning.missileTurnAgainstPlayer : 1;
+        const turnRate = (s.turnG * G * turnScale) / Math.max(m.speed, 50);
         const authority = (m.age < 0.25 ? 0.25 : 1) * (vsGround ? 2 : 1);
         rotateTowards(m.dir, tmpA, turnRate * authority * dt);
       }
