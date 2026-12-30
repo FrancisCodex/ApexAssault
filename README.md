@@ -84,6 +84,10 @@ flight controls. Hold the free-look controls to inspect the panel and pedals.
 Enable **Incoming missile markers** under **Settings → Graphics** to see a box and
 range for missiles homing in on you. Arrows show their direction outside your view.
 
+On Easy and Normal, hostile missiles turn more slowly while tracking you. Flares
+are more effective against a closing missile when released within roughly
+2.5 seconds of impact on Easy or 1.75 seconds on Normal.
+
 ## Running locally
 
 **Prerequisites:** Node.js 18+
